@@ -2,9 +2,11 @@ package com.digitalsociety.user.security;
 
 import com.digitalsociety.user.entity.Owner;
 import com.digitalsociety.user.entity.SecurityGuard;
+import com.digitalsociety.user.entity.SocietyAdmin;
 import com.digitalsociety.user.entity.Tenant;
 import com.digitalsociety.user.repository.OwnerRepository;
 import com.digitalsociety.user.repository.SecurityGuardRepository;
+import com.digitalsociety.user.repository.SocietyAdminRepository;
 import com.digitalsociety.user.repository.TenantRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
@@ -19,6 +21,7 @@ public class AuthorizationService {
     private final TenantRepository tenantRepository;
     private final SecurityGuardRepository
             securityGuardRepository;
+    private final SocietyAdminRepository societyAdminRepository;
 
     public boolean canViewOwner(
             Long ownerId,
@@ -166,24 +169,21 @@ public class AuthorizationService {
                 societyId.equals(jwtSocietyId);
     }
 
-    /*
-     * TENANT ACCESS
-     */
+
     public boolean canAccessTenant(
             Long tenantId,
             Authentication authentication) {
 
-        Jwt jwt =
-                (Jwt) authentication.getPrincipal();
+        Jwt jwt = (Jwt) authentication.getPrincipal();
+        String role = jwt.getClaim("role");
 
-        String role =
-                jwt.getClaim("role");
+        Object userClaim = jwt.getClaim("sub");
+        Long jwtUserId = (userClaim != null)
+                ? Long.valueOf(userClaim.toString()) : null;
 
-        Long jwtUserId =
-                jwt.getClaim("userId");
-
-        Long jwtSocietyId =
-                jwt.getClaim("societyId");
+        Object societyClaim = jwt.getClaim("societyId");
+        Long jwtSocietyId = (societyClaim != null)
+                ? Long.valueOf(societyClaim.toString()) : null;
 
         if ("SUPER_ADMIN".equals(role)) {
             return true;
@@ -197,71 +197,65 @@ public class AuthorizationService {
             return false;
         }
 
+        // Tenant can only see their own record
         if ("TENANT".equals(role)) {
+            return tenant.getUserId().equals(jwtUserId);
+        }
 
-            return tenant.getUserId()
-                    .equals(jwtUserId);
+        // Owner can only see their own tenant
+        if ("OWNER".equals(role)) {
+            return tenant.getOwnerUserId().equals(jwtUserId);
         }
 
         if ("SOCIETY_ADMIN".equals(role)) {
-
-            return tenant.getSocietyId()
-                    .equals(jwtSocietyId);
+            return tenant.getSocietyId().equals(jwtSocietyId);
         }
 
         return false;
     }
 
-    /*
-     * SECURITY GUARD ACCESS
-     */
+
+
     public boolean canAccessSecurityGuard(
             Long guardId,
             Authentication authentication) {
 
-        Jwt jwt =
-                (Jwt) authentication.getPrincipal();
+        Jwt jwt = (Jwt) authentication.getPrincipal();
+        String role = jwt.getClaim("role");
 
-        String role =
-                jwt.getClaim("role");
+        // FIX: parse safely like you do in canViewOwner
+        Object userClaim = jwt.getClaim("sub");
+        Long jwtUserId = (userClaim != null)
+                ? Long.valueOf(userClaim.toString()) : null;
 
-        Long jwtUserId =
-                jwt.getClaim("userId");
-
-        Long jwtSocietyId =
-                jwt.getClaim("societyId");
+        Object societyClaim = jwt.getClaim("societyId");
+        Long jwtSocietyId = (societyClaim != null)
+                ? Long.valueOf(societyClaim.toString()) : null;
 
         if ("SUPER_ADMIN".equals(role)) {
             return true;
         }
 
-        SecurityGuard guard =
-                securityGuardRepository
-                        .findById(guardId)
-                        .orElse(null);
+        SecurityGuard guard = securityGuardRepository
+                .findById(guardId)
+                .orElse(null);
 
         if (guard == null) {
             return false;
         }
 
         if ("SECURITY_GUARD".equals(role)) {
-
-            return guard.getUserId()
-                    .equals(jwtUserId);
+            return guard.getUserId().equals(jwtUserId);
         }
 
         if ("SOCIETY_ADMIN".equals(role)) {
-
-            return guard.getSocietyId()
-                    .equals(jwtSocietyId);
+            return guard.getSocietyId().equals(jwtSocietyId);
         }
 
         return false;
     }
 
-    /*
-     * SOCIETY ACCESS
-     */
+
     public boolean canAccessSociety(
             Long societyId,
             Authentication authentication) {
@@ -282,5 +276,171 @@ public class AuthorizationService {
         return "SOCIETY_ADMIN".equals(role)
                 &&
                 societyId.equals(jwtSocietyId);
+    }
+
+    public boolean canManageGuard(
+            Long guardId,
+            Authentication authentication) {
+
+        Jwt jwt = (Jwt) authentication.getPrincipal();
+        String role = jwt.getClaim("role");
+
+        Object societyClaim = jwt.getClaim("societyId");
+        Long jwtSocietyId = (societyClaim != null)
+                ? Long.valueOf(societyClaim.toString()) : null;
+
+        if ("SUPER_ADMIN".equals(role)) {
+            return true;
+        }
+
+        // OWNER and TENANT are explicitly denied
+        if ("OWNER".equals(role) || "TENANT".equals(role)) {
+            return false;
+        }
+
+        if ("SOCIETY_ADMIN".equals(role)) {
+            SecurityGuard guard = securityGuardRepository
+                    .findById(guardId)
+                    .orElse(null);
+
+            return guard != null
+                    && guard.getSocietyId().equals(jwtSocietyId);
+        }
+
+        return false;
+    }
+
+
+    public boolean canCreateGuard(
+            Long societyId,
+            Authentication authentication) {
+
+        Jwt jwt = (Jwt) authentication.getPrincipal();
+        String role = jwt.getClaim("role");
+
+        Object societyClaim = jwt.getClaim("societyId");
+        Long jwtSocietyId = (societyClaim != null)
+                ? Long.valueOf(societyClaim.toString()) : null;
+
+        if ("SUPER_ADMIN".equals(role)) {
+            return true;
+        }
+
+        return "SOCIETY_ADMIN".equals(role)
+                && societyId.equals(jwtSocietyId);
+    }
+
+    public boolean canCreateTenant(
+            Long ownerUserId,
+            Long societyId,
+            Authentication authentication) {
+
+        Jwt jwt = (Jwt) authentication.getPrincipal();
+        String role = jwt.getClaim("role");
+
+        Object userClaim = jwt.getClaim("sub");
+        Long jwtUserId = (userClaim != null)
+                ? Long.valueOf(userClaim.toString()) : null;
+
+        Object societyClaim = jwt.getClaim("societyId");
+        Long jwtSocietyId = (societyClaim != null)
+                ? Long.valueOf(societyClaim.toString()) : null;
+
+        if ("SUPER_ADMIN".equals(role)) {
+            return true;
+        }
+
+        // Explicitly deny — never reaches owner/admin check
+        if ("TENANT".equals(role) || "SECURITY_GUARD".equals(role)) {
+            return false;
+        }
+
+        if ("SOCIETY_ADMIN".equals(role)) {
+            return societyId.equals(jwtSocietyId);
+        }
+
+        if ("OWNER".equals(role)) {
+            return jwtUserId != null
+                    && jwtUserId.equals(ownerUserId);
+        }
+
+        return false;
+    }
+
+    public boolean canDeleteTenant(
+            Long tenantId,
+            Authentication authentication) {
+
+        Jwt jwt = (Jwt) authentication.getPrincipal();
+        String role = jwt.getClaim("role");
+
+        Object userClaim = jwt.getClaim("sub");
+        Long jwtUserId = (userClaim != null)
+                ? Long.valueOf(userClaim.toString()) : null;
+
+        Object societyClaim = jwt.getClaim("societyId");
+        Long jwtSocietyId = (societyClaim != null)
+                ? Long.valueOf(societyClaim.toString()) : null;
+
+        if ("SUPER_ADMIN".equals(role)) {
+            return true;
+        }
+
+        Tenant tenant = tenantRepository
+                .findById(tenantId)
+                .orElse(null);
+
+        if (tenant == null) {
+            return false;
+        }
+
+        if ("SOCIETY_ADMIN".equals(role)) {
+            return tenant.getSocietyId().equals(jwtSocietyId);
+        }
+
+        // Owner can only delete their own tenant
+        if ("OWNER".equals(role)) {
+            return tenant.getOwnerUserId().equals(jwtUserId);
+        }
+
+        // TENANT cannot delete themselves
+        return false;
+    }
+
+    public boolean canAccessSocietyAdmin(
+            Long societyAdminId,
+            Authentication authentication) {
+
+        Jwt jwt = (Jwt) authentication.getPrincipal();
+        String role = jwt.getClaim("role");
+
+        Object userClaim = jwt.getClaim("sub");
+        Long jwtUserId = (userClaim != null)
+                ? Long.valueOf(userClaim.toString()) : null;
+
+        if ("SUPER_ADMIN".equals(role)) {
+            return true;
+        }
+
+        if ("SOCIETY_ADMIN".equals(role)) {
+
+            SocietyAdmin societyAdmin = societyAdminRepository
+                    .findById(societyAdminId)
+                    .orElse(null);
+
+            return societyAdmin != null
+                    && societyAdmin.getUserId().equals(jwtUserId);
+        }
+
+        return false;
+    }
+
+    public boolean canManageSocietyAdmin(
+            Authentication authentication) {
+
+        Jwt jwt = (Jwt) authentication.getPrincipal();
+        String role = jwt.getClaim("role");
+
+        return "SUPER_ADMIN".equals(role);
     }
 }

@@ -7,6 +7,7 @@ import com.digitalsociety.user.service.SocietyAdminService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -16,66 +17,70 @@ import java.util.List;
 @RequiredArgsConstructor
 public class SocietyAdminController {
 
-    private final SocietyAdminService
-            societyAdminService;
+    private final SocietyAdminService societyAdminService;
 
-    @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
-    public SocietyAdminResponse create(
-            @Valid
-            @RequestBody
-            CreateSocietyAdminRequest request
-    ) {
-
-        return societyAdminService
-                .createSocietyAdmin(request);
-    }
-
-    @GetMapping("/{id}")
-    public SocietyAdminResponse getById(
-            @PathVariable Long id
-    ) {
-
-        return societyAdminService
-                .getSocietyAdminById(id);
-    }
-
-    @PutMapping("/{id}")
-    public SocietyAdminResponse update(
-            @PathVariable Long id,
-            @Valid
-            @RequestBody
-            UpdateSocietyAdminRequest request
-    ) {
-
-        return societyAdminService
-                .updateSocietyAdmin(id, request);
-    }
-
-    @DeleteMapping("/{id}")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(
-            @PathVariable Long id
-    ) {
-
-        societyAdminService
-                .deleteSocietyAdmin(id);
-    }
-
+    // SUPER_ADMIN only — get all society admins
     @GetMapping
-    public List<SocietyAdminResponse> getAll() {
-
-        return societyAdminService
-                .getAllSocietyAdmins();
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    public List<SocietyAdminResponse> getAllSocietyAdmins() {
+        return societyAdminService.getAllSocietyAdmins();
     }
 
+    // SUPER_ADMIN only — get all admins of a specific society
     @GetMapping("/society/{societyId}")
-    public List<SocietyAdminResponse>
-    getBySocietyId(
-            @PathVariable Long societyId
-    ) {
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    public List<SocietyAdminResponse> getBySocietyId(
+            @PathVariable Long societyId) {
 
-        return societyAdminService
-                .getBySocietyId(societyId);
+        return societyAdminService.getBySocietyId(societyId);
+    }
+
+    // SUPER_ADMIN — any admin
+    // SOCIETY_ADMIN — self only
+    @GetMapping("/{id}")
+    @PreAuthorize("""
+        @authorizationService.canAccessSocietyAdmin(
+            #id,
+            authentication
+        )
+    """)
+    public SocietyAdminResponse getSocietyAdminById(
+            @PathVariable Long id) {
+
+        return societyAdminService.getSocietyAdminById(id);
+    }
+
+    // SUPER_ADMIN only
+    @PostMapping
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @ResponseStatus(HttpStatus.CREATED)
+    public SocietyAdminResponse createSocietyAdmin(
+            @Valid @RequestBody CreateSocietyAdminRequest request) {
+
+        return societyAdminService.createSocietyAdmin(request);
+    }
+
+    // SUPER_ADMIN — any admin
+    // SOCIETY_ADMIN — self only
+    @PatchMapping("/{id}")
+    @PreAuthorize("""
+        @authorizationService.canAccessSocietyAdmin(
+            #id,
+            authentication
+        )
+    """)
+    public SocietyAdminResponse updateSocietyAdmin(
+            @PathVariable Long id,
+            @RequestBody UpdateSocietyAdminRequest request) {
+
+        return societyAdminService.updateSocietyAdmin(id, request);
+    }
+
+    // SUPER_ADMIN only
+    @DeleteMapping("/{id}")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteSocietyAdmin(@PathVariable Long id) {
+        societyAdminService.deleteSocietyAdmin(id);
     }
 }
