@@ -25,30 +25,39 @@ public class SocietyAdminServiceImpl
 
     @Override
     public SocietyAdminResponse createSocietyAdmin(
-            CreateSocietyAdminRequest request
-    ) {
+            CreateSocietyAdminRequest request) {
 
-        if (societyAdminRepository.existsByUserId(
-                request.getUserId()
-        )) {
-
-            throw new DuplicateResourceException(
-                    "Society admin already exists"
-            );
+        if (societyAdminRepository.existsByUserId(request.getUserId())) {
+            throw new DuplicateResourceException("Society admin already exists");
         }
 
-        SocietyAdmin societyAdmin =
-                SocietyAdmin.builder()
-                        .userId(request.getUserId())
-                        .societyId(request.getSocietyId())
-                        .build();
+        SocietyAdmin societyAdmin = SocietyAdmin.builder()
+                .userId(request.getUserId())
+                .societyId(request.getSocietyId())
+                .build();
 
-        SocietyAdmin saved =
-                societyAdminRepository.save(
-                        societyAdmin
-                );
+        SocietyAdmin saved = societyAdminRepository.save(societyAdmin);
 
+        // Evict list caches so next GET /society-admins is fresh
         return mapToResponse(saved);
+    }
+
+    @Override
+    @CacheEvict(value = {
+            "societyAdmins",
+            "allSocietyAdmins",
+            "societyAdminsBySociety",
+            "societyIdByUser"
+    }, allEntries = true)
+    public void deleteSocietyAdmin(Long id) {
+
+        SocietyAdmin societyAdmin = societyAdminRepository
+                .findById(id)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Society admin not found"));
+
+        societyAdminRepository.delete(societyAdmin);
     }
 
     @Override
@@ -71,52 +80,31 @@ public class SocietyAdminServiceImpl
     }
 
     @Override
-    @CacheEvict(
-            value = "societyAdmins",
-            key = "#id"
-    )
+    @CacheEvict(value = {
+            "societyAdmins",
+            "allSocietyAdmins",
+            "societyAdminsBySociety"
+    }, allEntries = true)
     public SocietyAdminResponse updateSocietyAdmin(
             Long id,
-            UpdateSocietyAdminRequest request
-    ) {
+            UpdateSocietyAdminRequest request) {
 
-        SocietyAdmin societyAdmin =
-                societyAdminRepository.findById(id)
-                        .orElseThrow(() ->
-                                new ResourceNotFoundException(
-                                        "Society admin not found"
-                                ));
+        SocietyAdmin societyAdmin = societyAdminRepository
+                .findById(id)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Society admin not found"));
 
-        societyAdmin.setSocietyId(
-                request.getSocietyId()
-        );
+        // Only update societyId if provided
+        // (SOCIETY_ADMIN updating self won't send this)
+        if (request.getSocietyId() != null) {
+            societyAdmin.setSocietyId(request.getSocietyId());
+        }
 
-        SocietyAdmin updated =
-                societyAdminRepository.save(
-                        societyAdmin
-                );
-
+        SocietyAdmin updated = societyAdminRepository.save(societyAdmin);
         return mapToResponse(updated);
     }
 
-    @Override
-    @CacheEvict(
-            value = "societyAdmins",
-            key = "#id"
-    )
-    public void deleteSocietyAdmin(Long id) {
-
-        SocietyAdmin societyAdmin =
-                societyAdminRepository.findById(id)
-                        .orElseThrow(() ->
-                                new ResourceNotFoundException(
-                                        "Society admin not found"
-                                ));
-
-        societyAdminRepository.delete(
-                societyAdmin
-        );
-    }
 
     @Override
     @Cacheable(value = "allSocietyAdmins")
