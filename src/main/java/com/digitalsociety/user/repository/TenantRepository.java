@@ -16,4 +16,8 @@ public interface TenantRepository
     List<Tenant> findAllBySocietyId(Long societyId);
 
     Optional<Tenant> findByUserId(Long userId);
+    boolean existsByUserIdAndFlatId(
+            Long userId,
+            Long flatId
+    );
 }

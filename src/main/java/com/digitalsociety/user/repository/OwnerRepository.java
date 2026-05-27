@@ -17,4 +17,8 @@ public interface OwnerRepository
             Long flatId,
             OwnershipType ownershipType
     );
+    boolean existsByUserIdAndFlatId(
+            Long userId,
+            Long flatId
+    );
 }
