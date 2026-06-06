@@ -21,4 +21,6 @@ public interface OwnerRepository
             Long userId,
             Long flatId
     );
+    Optional<Owner> findByFlatId(Long flatId);
+
 }
